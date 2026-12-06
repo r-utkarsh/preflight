@@ -90,12 +90,7 @@ modules:
           type: string
           required: false
           description: A fix version name, "sprint" or "open". Leave empty for the current sprint.
-  webtrigger:
-    - key: preflight-diag
-      function: diagFn
   function:
-    - key: diagFn
-      handler: index.diagnose
     - key: resolver
       handler: index.handler
     - key: listScopesFn
@@ -117,25 +112,16 @@ resources:
     path: prompts
 permissions:
   scopes:
-    read:jira-work:
-      allowImpersonation: true
-    write:jira-work:
-      allowImpersonation: true
-    read:graph:issue:jira:
-      allowImpersonation: true
-    read:graph:issue-comment:jira:
-      allowImpersonation: true
-    read:graph:user:atlassian:
-      allowImpersonation: true
-    read:graph:team:atlassian:
-      allowImpersonation: true
-    read:graph:goal:atlassian:
-      allowImpersonation: true
-    read:graph:pull-request:external:
-      allowImpersonation: true
-    read:graph:deployment:external:
-      allowImpersonation: true
-    storage:app: {}
+    - read:jira-work
+    - write:jira-work
+    - storage:app
+    - read:graph:issue:jira
+    - read:graph:issue-comment:jira
+    - read:graph:user:atlassian
+    - read:graph:team:atlassian
+    - read:graph:goal:atlassian
+    - read:graph:pull-request:external
+    - read:graph:deployment:external
 app:
   runtime:
     name: nodejs24.x
