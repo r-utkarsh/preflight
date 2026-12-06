@@ -1,0 +1,130 @@
+modules:
+  jira:projectPage:
+    - key: preflight-project-page
+      resource: project-ui
+      resolver:
+        function: resolver
+      render: native
+      title: Preflight
+      icon: resource:app-assets;icons/preflight.svg
+  jira:issuePanel:
+    - key: preflight-issue-panel
+      resource: panel-ui
+      resolver:
+        function: resolver
+      render: native
+      title: Preflight
+      icon: resource:app-assets;icons/preflight.svg
+  rovo:agent:
+    - key: preflight-copilot
+      name: Preflight Copilot
+      description: Tells you whether a sprint or release is ready to ship, with the Jira and Teamwork Graph evidence behind the verdict.
+      icon: resource:app-assets;icons/preflight.svg
+      prompt: resource:agent-prompt;agent.md
+      conversationStarters:
+        - Are we ready to ship the current sprint?
+        - What is blocking our next release?
+        - Is this work item ready?
+      actions:
+        - preflight-list-scopes
+        - preflight-check-scope
+        - preflight-check-work-item
+        - preflight-post-brief
+  action:
+    - key: preflight-list-scopes
+      name: List release scopes
+      function: listScopesFn
+      actionVerb: GET
+      description: Lists the scopes Preflight can check in a Jira space (open sprints, each unreleased fix version, all open work) with work item counts. Use it when the user has not said which release they mean.
+      inputs:
+        projectKey:
+          title: Space key
+          type: string
+          required: false
+          description: The Jira space (project) key, for example SCRUM. Leave empty to use the space the user is viewing.
+    - key: preflight-check-scope
+      name: Check release readiness
+      function: checkScopeFn
+      actionVerb: GET
+      description: Runs eight readiness checks on a sprint, a fix version or all open work. Returns a Go, Caution or Hold verdict, a 0-100 score and the failing checks with work item keys. Use it for "are we ready to ship".
+      inputs:
+        projectKey:
+          title: Space key
+          type: string
+          required: false
+          description: The Jira space (project) key, for example SCRUM. Leave empty to use the space the user is viewing.
+        scope:
+          title: Scope
+          type: string
+          required: false
+          description: A fix version name such as v2.1, "sprint" for the open sprints, or "open" for all open work. Leave empty for the current sprint.
+    - key: preflight-check-work-item
+      name: Check work item readiness
+      function: checkWorkItemFn
+      actionVerb: GET
+      description: Checks one work item for readiness risks and returns its Teamwork Graph context, including linked pull requests, deployments, goals, recent commenters and the assignee's teams.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The work item key, for example SCRUM-12. Leave empty to use the work item the user is viewing.
+    - key: preflight-post-brief
+      name: Post readiness brief
+      function: postBriefFn
+      actionVerb: CREATE
+      description: Runs a readiness check and posts the result as a comment on one Jira work item. Only use it when the user asks to post, record or share the readiness brief.
+      inputs:
+        targetIssueKey:
+          title: Work item to comment on
+          type: string
+          required: true
+          description: The key of the work item that should receive the comment, for example SCRUM-1.
+        projectKey:
+          title: Space key
+          type: string
+          required: false
+          description: The Jira space (project) key of the scope. Leave empty to use the target work item's space.
+        scope:
+          title: Scope
+          type: string
+          required: false
+          description: A fix version name, "sprint" or "open". Leave empty for the current sprint.
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: listScopesFn
+      handler: index.listScopesAction
+    - key: checkScopeFn
+      handler: index.checkScopeAction
+    - key: checkWorkItemFn
+      handler: index.checkWorkItemAction
+    - key: postBriefFn
+      handler: index.postBriefAction
+resources:
+  - key: project-ui
+    path: src/frontend/project.tsx
+  - key: panel-ui
+    path: src/frontend/panel.tsx
+  - key: app-assets
+    path: resources
+  - key: agent-prompt
+    path: prompts
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - storage:app
+    - read:graph:issue:jira
+    - read:graph:issue-comment:jira
+    - read:graph:user:atlassian
+    - read:graph:team:atlassian
+    - read:graph:goal:atlassian
+    - read:graph:pull-request:external
+    - read:graph:deployment:external
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/b47e4283-59ca-4fa7-b797-f53b12ea0a6a
