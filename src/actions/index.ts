@@ -5,13 +5,11 @@
  */
 import type { CheckResult, ReadinessReport } from '../engine/types';
 import { VERDICT_LABEL } from '../engine/brief';
-import { countIssues } from '../jira/client';
-import { jqlForScope, type Scope } from '../jira/jql';
-import { checkItem, InputError, listScopes, postBrief, requireProjectKey, resolveScope, runScope, userMessage } from '../service';
+import { checkItem, InputError, listScopes, postBrief, requireProjectKey, resolveBriefScope, runScope, userMessage } from '../service';
 
 interface ActionPayload {
   [input: string]: unknown;
-  context?: { cloudId?: string; jira?: { projectKey?: string; issueKey?: string } };
+  context?: { cloudId?: string; accountId?: string; jira?: { projectKey?: string; issueKey?: string } };
 }
 
 const MAX_ITEMS_PER_CHECK = 8;
@@ -50,15 +48,8 @@ function compactReport(r: ReadinessReport) {
   };
 }
 
-/** An empty scope input means "the current sprint", falling back to all open work when there are no sprints. */
-async function scopeFor(projectKey: string, input: unknown): Promise<Scope> {
-  const scope = await resolveScope(projectKey, input);
-  if (scope.kind === 'sprint' && !str(input)) {
-    const count = await countIssues(jqlForScope(projectKey, scope)).catch(() => 0);
-    if (count === 0) return { kind: 'open' };
-  }
-  return scope;
-}
+/** An empty scope input means the current sprint, falling back to all open work when there are no sprints. */
+const scopeFor = resolveBriefScope;
 
 export async function listScopesAction(payload: ActionPayload) {
   try {
@@ -93,10 +84,8 @@ export async function checkWorkItemAction(payload: ActionPayload) {
 
 export async function postBriefAction(payload: ActionPayload) {
   try {
-    const target = issueFrom(payload, 'targetIssueKey');
-    const projectKey = requireProjectKey(projectFrom(payload) ?? (typeof target === 'string' ? target.split('-')[0] : undefined));
-    const scope = await scopeFor(projectKey, payload.scope);
-    const out = await postBrief(projectKey, scope, target, payload.context?.cloudId);
+    // The brief always describes the target work item's own space; postBrief refuses a different space.
+    const out = await postBrief(payload.projectKey, payload.scope, issueFrom(payload, 'targetIssueKey'), payload.context?.cloudId);
     console.log(JSON.stringify({ preflight: 'action-post-brief', issue: out.issueKey }));
     return { posted: true, issueKey: out.issueKey, brief: out.text };
   } catch (e) {

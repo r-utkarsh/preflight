@@ -69,13 +69,13 @@ describe('runScope', () => {
         return res(200, { issues: [raw, { ...raw, id: '10002', key: 'SCRUM-2', fields: { ...raw.fields, status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } } } }] });
       },
     });
-    const run = await svc.runScope('SCRUM', { kind: 'open' }, CLOUD, { record: true, now: NOW });
+    const run = await svc.runScope('SCRUM', { kind: 'open' }, CLOUD, { record: true, now: NOW, accountId: 'acc-1' });
     expect(searchBody.jql).toBe('project = "SCRUM" AND statusCategory != Done ORDER BY priority DESC, updated DESC');
     expect(run.report.checks.find((c) => c.id === 'urgent-bugs')?.items).toHaveLength(2);
     expect(run.report.sources).toEqual({ jira: 'complete', teamworkGraph: 'unavailable' });
     expect(run.report.checks.find((c) => c.id === 'code-evidence')?.status).toBe('not-evaluated');
     expect(run.history).toHaveLength(1);
-    expect(JSON.stringify(store.get('history:SCRUM:open'))).not.toContain('S"');
+    expect(JSON.stringify(store.get('history:SCRUM:open:acc-1'))).not.toContain('S"');
   });
 
   it('follows nextPageToken and caps the scope at 300 items', async () => {
@@ -96,10 +96,22 @@ describe('runScope', () => {
 
 describe('history', () => {
   it(`keeps only the newest ${HISTORY_LIMIT} runs`, async () => {
-    for (let i = 0; i < HISTORY_LIMIT + 3; i++) await recordRun('SCRUM', 'open', { at: String(i), score: i, verdict: 'go', open: 1, failing: 0 });
-    const list = store.get('history:SCRUM:open') as Array<{ at: string }>;
+    for (let i = 0; i < HISTORY_LIMIT + 3; i++) await recordRun('SCRUM', 'open', 'acc-1', { at: String(i), score: i, verdict: 'go', open: 1, failing: 0 });
+    const list = store.get('history:SCRUM:open:acc-1') as Array<{ at: string }>;
     expect(list).toHaveLength(HISTORY_LIMIT);
     expect(list[0]?.at).toBe('3');
+  });
+
+  it('keeps each viewer\'s history separate, so counts from a wider view never reach a narrower one', async () => {
+    await recordRun('SCRUM', 'open', 'wide-view', { at: '1', score: 40, verdict: 'hold', open: 12, failing: 3 });
+    const narrow = await recordRun('SCRUM', 'open', 'narrow-view', { at: '2', score: 90, verdict: 'go', open: 4, failing: 0 });
+    expect(narrow).toEqual([{ at: '2', score: 90, verdict: 'go', open: 4, failing: 0 }]);
+  });
+
+  it('stores nothing without a valid viewer id', async () => {
+    await expect(recordRun('SCRUM', 'open', undefined, { at: '1', score: 1, verdict: 'go', open: 1, failing: 0 })).resolves.toEqual([]);
+    await expect(recordRun('SCRUM', 'open', 'bad:id with space', { at: '1', score: 1, verdict: 'go', open: 1, failing: 0 })).resolves.toEqual([]);
+    expect(store.size).toBe(0);
   });
 });
 
@@ -136,6 +148,53 @@ describe('actions', () => {
     jiraRoutes({ '/rest/api/3/project/SCRUM': () => res(403, { errorMessages: ['internal detail'] }) });
     const out = await actions.listScopesAction({ projectKey: 'SCRUM' });
     expect(out).toEqual({ error: 'You do not have permission to see that in Jira.' });
+  });
+});
+
+describe('post brief', () => {
+  const issueBody = (key: string, project: string) =>
+    res(200, { id: '10009', key, fields: { summary: 'Release', issuetype: { name: 'Task' }, status: { name: 'To Do', statusCategory: { key: 'new' } }, project: { key: project } } });
+
+  function routesFor(posted: string[]) {
+    jiraRoutes({
+      '/rest/api/3/issue/PUB-1/comment': () => {
+        posted.push('PUB-1');
+        return res(201, { id: 'c1' });
+      },
+      '/rest/api/3/issue/SECRET-1/comment': () => {
+        posted.push('SECRET-1');
+        return res(201, { id: 'c2' });
+      },
+      '/rest/api/3/issue/PUB-1': () => issueBody('PUB-1', 'PUB'),
+      '/rest/api/3/issue/SECRET-1': () => issueBody('SECRET-1', 'SECRET'),
+      '/rest/api/3/search/jql': () => res(200, { issues: [] }),
+      '/rest/api/3/search/approximate-count': () => res(200, { count: 0 }),
+      '/rest/api/3/project/PUB/versions': () => res(200, []),
+      '/rest/api/3/project/SECRET/versions': () => res(200, []),
+    });
+  }
+
+  it('describes the target work item\'s own space when no space is given, even if the user is viewing another space', async () => {
+    const posted: string[] = [];
+    routesFor(posted);
+    const out = (await actions.postBriefAction({ targetIssueKey: 'PUB-1', context: { cloudId: CLOUD, jira: { projectKey: 'SECRET' } } })) as { brief: string };
+    expect(posted).toEqual(['PUB-1']);
+    expect(out.brief).toContain('for PUB');
+    expect(out.brief).not.toContain('SECRET');
+  });
+
+  it('refuses to post one space\'s brief on a work item in another space', async () => {
+    const posted: string[] = [];
+    routesFor(posted);
+    const out = await actions.postBriefAction({ targetIssueKey: 'PUB-1', projectKey: 'SECRET', context: { cloudId: CLOUD } });
+    expect(out).toEqual({ error: 'A readiness brief can only be posted on a work item in the same space. PUB-1 is in PUB, not SECRET.' });
+    expect(posted).toEqual([]);
+  });
+
+  it('does not write run history', async () => {
+    routesFor([]);
+    await actions.postBriefAction({ targetIssueKey: 'PUB-1', context: { cloudId: CLOUD, accountId: 'acc-1' } });
+    expect(store.size).toBe(0);
   });
 });
 

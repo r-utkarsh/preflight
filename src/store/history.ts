@@ -1,11 +1,15 @@
 /**
- * Run history in Forge KVS. Stores only counts and scores per project scope, never issue content,
- * so the trend chart works without keeping customer text outside Jira.
+ * Run history in Forge KVS. Stores only counts and scores, never issue content.
+ *
+ * History is kept per viewer. Each point is computed from one person's permission-filtered view of
+ * Jira, so sharing points between people would let someone with narrower access compare counts and
+ * learn how many issues are hidden from them (for example by issue security levels).
  */
 import { kvs } from '@forge/kvs';
 import type { ReadinessReport, Verdict } from '../engine/types';
 
 export const HISTORY_LIMIT = 12;
+const ACCOUNT_ID = /^[A-Za-z0-9:_-]{1,128}$/;
 
 export interface HistoryPoint {
   at: string;
@@ -15,7 +19,8 @@ export interface HistoryPoint {
   failing: number;
 }
 
-const keyFor = (projectKey: string, scopeId: string) => `history:${projectKey}:${scopeId}`;
+const keyFor = (projectKey: string, scopeId: string, accountId: string) => `history:${projectKey}:${scopeId}:${accountId}`;
+const validViewer = (accountId: string | undefined): accountId is string => typeof accountId === 'string' && ACCOUNT_ID.test(accountId) && !/\s/.test(accountId);
 
 export function pointFrom(report: ReadinessReport): HistoryPoint {
   return {
@@ -27,16 +32,21 @@ export function pointFrom(report: ReadinessReport): HistoryPoint {
   };
 }
 
-/** Appends a point and keeps the newest HISTORY_LIMIT. Returns the stored list, oldest first. */
-export async function recordRun(projectKey: string, scopeId: string, point: HistoryPoint): Promise<HistoryPoint[]> {
-  const key = keyFor(projectKey, scopeId);
-  const existing = (await kvs.get<HistoryPoint[]>(key)) ?? [];
+/**
+ * Appends a point to this viewer's history and keeps the newest HISTORY_LIMIT.
+ * Returns the viewer's list, oldest first. Without a valid viewer id nothing is stored.
+ */
+export async function recordRun(projectKey: string, scopeId: string, accountId: string | undefined, point: HistoryPoint): Promise<HistoryPoint[]> {
+  if (!validViewer(accountId)) return [];
+  const key = keyFor(projectKey, scopeId, accountId);
+  const existing = await kvs.get<HistoryPoint[]>(key);
   const list = [...(Array.isArray(existing) ? existing : []), point].slice(-HISTORY_LIMIT);
   await kvs.set(key, list);
   return list;
 }
 
-export async function readHistory(projectKey: string, scopeId: string): Promise<HistoryPoint[]> {
-  const list = await kvs.get<HistoryPoint[]>(keyFor(projectKey, scopeId));
+export async function readHistory(projectKey: string, scopeId: string, accountId: string | undefined): Promise<HistoryPoint[]> {
+  if (!validViewer(accountId)) return [];
+  const list = await kvs.get<HistoryPoint[]>(keyFor(projectKey, scopeId, accountId));
   return Array.isArray(list) ? list : [];
 }

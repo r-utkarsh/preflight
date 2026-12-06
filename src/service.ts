@@ -105,14 +105,16 @@ export async function runScope(
   projectKeyInput: unknown,
   scope: Scope,
   cloudId: string | undefined,
-  options: { record: boolean; now?: Date },
+  options: { record: boolean; now?: Date; accountId?: string },
 ): Promise<ScopeRun> {
   const projectKey = requireProjectKey(projectKeyInput);
   const [{ issues, truncated }, label] = await Promise.all([searchIssues(jqlForScope(projectKey, scope)), scopeLabel(projectKey, scope)]);
   const graph = await scopeCodeEvidence(cloudId, issues);
   const report = buildReport(issues, graph.index, { now: options.now ?? new Date() }, { truncated, graph: graph.status });
   const id = scopeId(scope);
-  const history = options.record ? await recordRun(projectKey, id, pointFrom(report)).catch(() => []) : await readHistory(projectKey, id).catch(() => []);
+  const history = options.record
+    ? await recordRun(projectKey, id, options.accountId, pointFrom(report)).catch(() => [])
+    : await readHistory(projectKey, id, options.accountId).catch(() => []);
   return { project: { key: projectKey }, scope: { id, label }, report, history };
 }
 
@@ -154,18 +156,42 @@ export async function checkItem(issueKeyInput: unknown, cloudId: string | undefi
   };
 }
 
-/** Posts the scope's readiness brief as a comment on a work item. The only write Preflight makes. */
+/**
+ * Posts a readiness brief as a comment on a work item. The only write Preflight makes.
+ *
+ * The brief always describes the target work item's own space. Posting one space's keys, version name
+ * and counts on a work item in another space would show them to that space's audience, so a scope
+ * project that differs from the target's project is refused rather than silently used.
+ */
 export async function postBrief(
-  projectKeyInput: unknown,
-  scope: Scope,
+  scopeProjectInput: unknown,
+  scopeInput: unknown,
   issueKeyInput: unknown,
   cloudId: string | undefined,
 ): Promise<{ issueKey: string; commentId: string; text: string }> {
   const issueKey = requireIssueKey(issueKeyInput);
-  const run = await runScope(projectKeyInput, scope, cloudId, { record: true });
+  const target = await getIssue(issueKey);
+  if (!target) throw new InputError(`${issueKey} was not found, or you cannot see it.`);
+  const targetProject = requireProjectKey(target.projectKey);
+  const requested = typeof scopeProjectInput === 'string' && scopeProjectInput.trim() ? requireProjectKey(scopeProjectInput) : targetProject;
+  if (requested !== targetProject) {
+    throw new InputError(`A readiness brief can only be posted on a work item in the same space. ${issueKey} is in ${targetProject}, not ${requested}.`);
+  }
+  const scope = await resolveBriefScope(targetProject, scopeInput);
+  const run = await runScope(targetProject, scope, cloudId, { record: false });
   const input = { scopeLabel: run.scope.label, projectKey: run.project.key, report: run.report };
   const { id } = await addComment(issueKey, briefAdf(input));
   return { issueKey, commentId: id, text: briefText(input) };
+}
+
+/** An empty scope means the open sprints, falling back to all open work when the space has none. */
+export async function resolveBriefScope(projectKey: string, input: unknown): Promise<Scope> {
+  const scope = await resolveScope(projectKey, input);
+  if (scope.kind === 'sprint' && !(typeof input === 'string' && input.trim())) {
+    const count = await countIssues(jqlForScope(projectKey, scope)).catch(() => 0);
+    if (count === 0) return { kind: 'open' };
+  }
+  return scope;
 }
 
 /** Converts thrown errors into a message that is safe to show to users and agents. */

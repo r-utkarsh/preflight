@@ -84,7 +84,7 @@ modules:
           title: Space key
           type: string
           required: false
-          description: The Jira space (project) key of the scope. Leave empty to use the target work item's space.
+          description: The Jira space (project) key of the scope. Leave empty to use the target work item's space. A different space is refused.
         scope:
           title: Scope
           type: string

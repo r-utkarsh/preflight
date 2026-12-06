@@ -9,7 +9,7 @@ import { checkItem, InputError, listScopes, runScope, userMessage } from '../ser
 
 const resolver = new Resolver();
 
-type Ctx = { cloudId?: string; extension?: { project?: { key?: string }; issue?: { key?: string } } };
+type Ctx = { cloudId?: string; accountId?: string; extension?: { project?: { key?: string }; issue?: { key?: string } } };
 
 const fail = (e: unknown) => {
   if (!(e instanceof InputError)) console.error(JSON.stringify({ preflight: 'resolver-error', message: e instanceof Error ? e.message : String(e) }));
@@ -30,7 +30,7 @@ resolver.define('runScope', async ({ payload, context }) => {
     const ctx = context as Ctx;
     const scope = parseScope((payload as { scopeId?: unknown })?.scopeId);
     if (!scope) throw new InputError('Choose a scope to check.');
-    const run = await runScope(ctx.extension?.project?.key, scope, ctx.cloudId, { record: true });
+    const run = await runScope(ctx.extension?.project?.key, scope, ctx.cloudId, { record: true, accountId: ctx.accountId });
     console.log(JSON.stringify({ preflight: 'run-scope', scope: run.scope.id, verdict: run.report.verdict, total: run.report.totals.total, graph: run.report.sources.teamworkGraph }));
     return { ok: true as const, ...run };
   } catch (e) {

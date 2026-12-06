@@ -208,7 +208,7 @@ function Trend({ history }: { history: HistoryPoint[] }) {
     <Box xcss={sectionGap}>
       <Stack space="space.100">
         <Heading size="small" as="h3">
-          Readiness score over the last {history.length} checks
+          Your readiness score over your last {history.length} checks
         </Heading>
         <LineChart data={data} xAccessor="checked" yAccessor="score" height={200} hideMenu />
       </Stack>
