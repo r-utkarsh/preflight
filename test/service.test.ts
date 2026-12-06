@@ -191,10 +191,59 @@ describe('post brief', () => {
     expect(posted).toEqual([]);
   });
 
-  it('does not write run history', async () => {
+  it('does not write run history, even when the viewer is known', async () => {
     routesFor([]);
     await actions.postBriefAction({ targetIssueKey: 'PUB-1', context: { cloudId: CLOUD, accountId: 'acc-1' } });
     expect(store.size).toBe(0);
+  });
+});
+
+describe('resolvers', () => {
+  // Capture resolver definitions without the Forge runtime.
+  const defs = new Map<string, (req: { payload?: unknown; context?: unknown }) => Promise<unknown>>();
+  vi.doMock('@forge/resolver', () => ({
+    default: class {
+      define(name: string, fn: (req: { payload?: unknown; context?: unknown }) => Promise<unknown>) {
+        defs.set(name, fn);
+      }
+      getDefinitions() {
+        return {};
+      }
+    },
+  }));
+
+  it('records history under the platform context viewer, ignoring any viewer id in the payload', async () => {
+    vi.resetModules();
+    await import('../src/resolvers');
+    jiraRoutes({
+      '/rest/api/3/search/jql': () => res(200, { issues: [] }),
+      '/rest/api/3/project/SCRUM/versions': () => res(200, []),
+    });
+    const runScope = defs.get('runScope')!;
+    const out = (await runScope({
+      payload: { scopeId: 'open', accountId: 'attacker' },
+      context: { cloudId: CLOUD, accountId: 'viewer-1', extension: { project: { key: 'SCRUM' } } },
+    })) as { ok: boolean };
+    expect(out.ok).toBe(true);
+    expect([...store.keys()]).toEqual(['history:SCRUM:open:viewer-1']);
+  });
+
+  it('takes the project from the platform context, not the payload', async () => {
+    vi.resetModules();
+    await import('../src/resolvers');
+    let jql = '';
+    jiraRoutes({
+      '/rest/api/3/search/jql': (init) => {
+        jql = JSON.parse(init?.body ?? '{}').jql;
+        return res(200, { issues: [] });
+      },
+      '/rest/api/3/project/SCRUM/versions': () => res(200, []),
+    });
+    await defs.get('runScope')!({
+      payload: { scopeId: 'open', projectKey: 'SECRET' },
+      context: { accountId: 'viewer-1', extension: { project: { key: 'SCRUM' } } },
+    });
+    expect(jql).toContain('project = "SCRUM"');
   });
 });
 

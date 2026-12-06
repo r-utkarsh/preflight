@@ -70,7 +70,7 @@ export interface ItemGraphContext {
 
 type Node = Record<string, unknown>;
 const s = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
-/** Only http(s) URLs are passed to the UI as links. */
+/** Only https URLs are passed to the UI as links; other schemes such as javascript: and data: are dropped. */
 const safeUrl = (v: unknown): string | null => {
   const u = s(v);
   return u && /^https:\/\//i.test(u) ? u : null;
