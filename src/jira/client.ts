@@ -1,7 +1,8 @@
 /**
  * Jira REST calls. All requests run as the current user, so results respect the viewer's permissions.
  */
-import api, { route } from '@forge/api';
+import { route } from '@forge/api';
+import { asUser } from '../platform';
 import type { IssueSnapshot } from '../engine/types';
 import { ISSUE_FIELDS, toSnapshot } from './map';
 import { isValidIssueKey, isValidProjectKey } from './jql';
@@ -28,7 +29,7 @@ export async function searchIssues(jql: string): Promise<{ issues: IssueSnapshot
   const issues: IssueSnapshot[] = [];
   let nextPageToken: string | undefined;
   do {
-    const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
+    const res = await asUser().requestJira(route`/rest/api/3/search/jql`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({ jql, fields: ISSUE_FIELDS, maxResults: PAGE, ...(nextPageToken ? { nextPageToken } : {}) }),
@@ -41,7 +42,7 @@ export async function searchIssues(jql: string): Promise<{ issues: IssueSnapshot
 }
 
 export async function countIssues(jql: string): Promise<number> {
-  const res = await api.asUser().requestJira(route`/rest/api/3/search/approximate-count`, {
+  const res = await asUser().requestJira(route`/rest/api/3/search/approximate-count`, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify({ jql: jql.replace(/ ORDER BY .*$/, '') }),
@@ -54,7 +55,7 @@ export interface ProjectInfo { key: string; name: string }
 
 export async function getProject(projectKey: string): Promise<ProjectInfo> {
   if (!isValidProjectKey(projectKey)) throw new JiraError('Invalid project key', 400);
-  const res = await api.asUser().requestJira(route`/rest/api/3/project/${projectKey}`, { headers: { Accept: 'application/json' } });
+  const res = await asUser().requestJira(route`/rest/api/3/project/${projectKey}`, { headers: { Accept: 'application/json' } });
   const body = await json<{ key: string; name: string }>(res, 'Project lookup');
   return { key: body.key, name: body.name };
 }
@@ -63,7 +64,7 @@ export interface VersionInfo { id: string; name: string; releaseDate: string | n
 
 export async function unreleasedVersions(projectKey: string): Promise<VersionInfo[]> {
   if (!isValidProjectKey(projectKey)) throw new JiraError('Invalid project key', 400);
-  const res = await api.asUser().requestJira(route`/rest/api/3/project/${projectKey}/versions`, { headers: { Accept: 'application/json' } });
+  const res = await asUser().requestJira(route`/rest/api/3/project/${projectKey}/versions`, { headers: { Accept: 'application/json' } });
   const body = await json<Array<Record<string, unknown>>>(res, 'Version lookup');
   return body
     .filter((v) => v.released !== true && v.archived !== true && typeof v.id === 'string')
@@ -79,7 +80,7 @@ export async function unreleasedVersions(projectKey: string): Promise<VersionInf
 export async function getIssue(issueKey: string): Promise<{ snapshot: IssueSnapshot; projectKey: string } | null> {
   if (!isValidIssueKey(issueKey)) throw new JiraError('Invalid work item key', 400);
   const fields = [...ISSUE_FIELDS, 'project'].join(',');
-  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}?fields=${fields}`, { headers: { Accept: 'application/json' } });
+  const res = await asUser().requestJira(route`/rest/api/3/issue/${issueKey}?fields=${fields}`, { headers: { Accept: 'application/json' } });
   if (res.status === 404) return null;
   const body = await json<{ fields?: { project?: { key?: string } } }>(res, 'Work item lookup');
   return { snapshot: toSnapshot(body), projectKey: body.fields?.project?.key ?? issueKey.split('-')[0]! };
@@ -87,7 +88,7 @@ export async function getIssue(issueKey: string): Promise<{ snapshot: IssueSnaps
 
 export async function addComment(issueKey: string, body: unknown): Promise<{ id: string }> {
   if (!isValidIssueKey(issueKey)) throw new JiraError('Invalid work item key', 400);
-  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
+  const res = await asUser().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify({ body }),

@@ -9,7 +9,7 @@
  * - Curated connections return at most 25 rows per page; page with `after`.
  * - A rate-limited call can return zero rows. We treat "errors present" as "not read", never as "empty".
  */
-import api from '@forge/api';
+import { asUser } from '../platform';
 
 const OP_PREFIX = 'preflight_';
 export const PAGE_SIZE = 25;
@@ -44,7 +44,7 @@ export async function twg(
     let status = 0;
     let json: Record<string, unknown> | null = null;
     try {
-      const res = await api.asUser().requestTeamworkGraph(text, variables, operationName);
+      const res = await asUser().requestTeamworkGraph(text, variables, operationName);
       status = res.status;
       json = (await res.json().catch(() => null)) as Record<string, unknown> | null;
     } catch (e) {

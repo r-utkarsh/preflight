@@ -11,6 +11,7 @@ import type {
   IssueSnapshot,
   Severity,
 } from './types';
+import { humanDuration } from './humanize';
 
 const DAY_MS = 86_400_000;
 const URGENT_PRIORITIES = new Set(['highest', 'high', 'blocker', 'critical']);
@@ -55,7 +56,7 @@ function overdue(issues: IssueSnapshot[], now: Date): CheckResult {
   const today = now.toISOString().slice(0, 10);
   const items = issues
     .filter((i) => isOpen(i) && i.dueDate !== null && i.dueDate < today)
-    .map((i) => item(i, `due ${i.dueDate}, ${plural(daysBetween(new Date(`${i.dueDate}T00:00:00Z`), new Date(`${today}T00:00:00Z`)), 'day')} late`));
+    .map((i) => item(i, `due ${i.dueDate}, ${humanDuration(daysBetween(new Date(`${i.dueDate}T00:00:00Z`), new Date(`${today}T00:00:00Z`)))} late`));
   return result('overdue', 'Overdue', 'Open work whose due date has passed', 'high', items);
 }
 
@@ -76,7 +77,7 @@ function stalled(issues: IssueSnapshot[], now: Date, days: number): CheckResult 
     .filter((i) => i.statusCategory === 'indeterminate')
     .map((i) => ({ i, idle: daysBetween(new Date(i.updated), now) }))
     .filter(({ idle }) => idle >= days)
-    .map(({ i, idle }) => item(i, `${i.statusName}, no update for ${plural(idle, 'day')}`));
+    .map(({ i, idle }) => item(i, `${i.statusName}, no update for ${humanDuration(idle)}`));
   return result('stalled', 'Stalled work', `In-progress work not updated for ${days}+ days`, 'medium', items);
 }
 
