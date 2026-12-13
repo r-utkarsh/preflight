@@ -28,4 +28,4 @@ Run history is deleted when the app is uninstalled. Comments the app posts stay 
 
 ## Contact
 
-Questions: utkarsh.rastogi.dev@gmail.com
+Questions: utkarshrastogiur01@gmail.com
