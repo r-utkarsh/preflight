@@ -29,7 +29,7 @@ Score: 100 minus a per-item penalty (high 12, medium 6, low 2), capped per check
 
 ```
 npm install
-npm test           # Vitest, 66 tests
+npm test           # Vitest, 71 tests
 npm run typecheck  # tsc --noEmit
 forge lint
 forge deploy -e development
