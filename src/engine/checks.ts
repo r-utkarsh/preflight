@@ -115,6 +115,9 @@ function codeEvidence(issues: IssueSnapshot[], graph: CodeEvidenceIndex): CheckR
     rule: 'In-progress or done work with no linked pull request in Teamwork Graph',
     severity: 'low' as const,
   };
+  if (!graph.read && !issues.some((i) => i.statusCategory !== 'new')) {
+    return { ...base, status: 'not-evaluated', items: [], note: 'None of the checked work is in progress or done yet, so there was no code to look for.' };
+  }
   if (!graph.read) {
     return { ...base, status: 'not-evaluated', items: [], note: 'Teamwork Graph could not be read for this scope, so code evidence was not checked.' };
   }
