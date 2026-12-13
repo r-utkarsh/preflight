@@ -35,7 +35,7 @@ modules:
       name: List release scopes
       function: listScopesFn
       actionVerb: GET
-      description: Lists the scopes Preflight can check in a Jira space (open sprints, each unreleased fix version, all open work) with work item counts. Use it when the user has not said which release they mean.
+      description: Lists the scopes Preflight can check in a Jira space (open sprints, each unreleased fix version, all open work) with open work item counts. Use it when the user has not said which release they mean.
       inputs:
         projectKey:
           title: Space key

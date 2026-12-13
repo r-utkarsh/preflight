@@ -29,7 +29,7 @@ function Linked({ text, url }: { text: string; url: string | null }) {
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <Stack space="space.075">
-      <Heading size="xsmall" as="h4">
+      <Heading size="xsmall">
         {title}
       </Heading>
       {children}
@@ -49,7 +49,7 @@ function GraphContext({ graph }: { graph: ItemCheck['graph'] }) {
     <Box xcss={divider}>
       <Stack space="space.150">
         <Inline space="space.100" alignBlock="center">
-          <Heading size="xsmall" as="h3">
+          <Heading size="small">
             From Teamwork Graph
           </Heading>
           {unavailable ? <Lozenge appearance="default">not available</Lozenge> : null}

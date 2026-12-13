@@ -81,7 +81,7 @@ function VerdictPanel({ report, scopeLabel, refreshing }: { report: ReadinessRep
             <Lozenge appearance={v.tone} isBold>
               {v.label}
             </Lozenge>
-            <Heading size="xlarge" as="h2">
+            <Heading size="large">
               {`${report.score}`}
             </Heading>
             <Text color="color.text.subtle">readiness score out of 100</Text>
@@ -115,7 +115,7 @@ function FindingCard({ check, siteUrl }: { check: CheckResult; siteUrl?: string 
         <Inline space="space.100" alignBlock="center" spread="space-between">
           <Inline space="space.100" alignBlock="center">
             <Lozenge appearance={sev.tone}>{sev.label}</Lozenge>
-            <Heading size="small" as="h3">
+            <Heading size="medium">
               {check.title}
             </Heading>
           </Inline>
@@ -186,10 +186,9 @@ function Workload({ report }: { report: ReadinessReport }) {
   return (
     <Box xcss={sectionGap}>
       <Stack space="space.100">
-        <Heading size="small" as="h3">
-          Open work by person
-        </Heading>
-        <HorizontalBarChart data={data} xAccessor="open" yAccessor="person" height={Math.max(160, data.length * 40)} hideMenu />
+        <Heading size="medium">Open work by person</Heading>
+        {/* Charts take the category on xAccessor and the value on yAccessor, even when drawn horizontally. */}
+        <HorizontalBarChart data={data} xAccessor="person" yAccessor="open" height={Math.max(160, data.length * 40)} hideMenu />
       </Stack>
     </Box>
   );
@@ -203,13 +202,12 @@ function Trend({ history }: { history: HistoryPoint[] }) {
       </Text>
     );
   }
-  const data = history.map((h) => ({ checked: formatTime(h.at, false), score: h.score }));
+  // Full date and time, so several checks on one day stay separate points on the chart.
+  const data = history.map((h) => ({ checked: formatTime(h.at), score: h.score }));
   return (
     <Box xcss={sectionGap}>
       <Stack space="space.100">
-        <Heading size="small" as="h3">
-          Your readiness score over your last {history.length} checks
-        </Heading>
+        <Heading size="medium">Your readiness score over your last {history.length} checks</Heading>
         <LineChart data={data} xAccessor="checked" yAccessor="score" height={200} hideMenu />
       </Stack>
     </Box>
@@ -250,7 +248,7 @@ function App() {
   if (!scopes) return <Loading label="Finding sprints and versions" />;
   if (!scopes.ok) return <ErrorNotice message={scopes.error} onRetry={loadScopes} />;
 
-  const options = scopes.scopes.map((s) => ({ label: `${s.label} · ${plural(s.count, 'item')}`, value: s.id }));
+  const options = scopes.scopes.map((s) => ({ label: `${s.label} · ${s.count.toLocaleString()} open`, value: s.id }));
   const selected = options.find((o) => o.value === scopeId) ?? null;
   const scopeLabel = scopes.scopes.find((s) => s.id === scopeId)?.label ?? 'This scope';
   const hint = scopes.scopes.find((s) => s.id === scopeId)?.hint;
@@ -261,7 +259,7 @@ function App() {
     <Stack space="space.300">
       <Inline space="space.300" alignBlock="end" spread="space-between" shouldWrap>
         <Stack space="space.050">
-          <Heading size="large" as="h1">
+          <Heading size="xlarge">
             Are we ready to ship?
           </Heading>
           <Text color="color.text.subtle">
@@ -300,7 +298,7 @@ function App() {
           <VerdictPanel report={shown.report} scopeLabel={shown.scope.label} refreshing={running} />
           {fails.length ? (
             <Stack space="space.200">
-              <Heading size="medium" as="h2">
+              <Heading size="large">
                 What needs attention
               </Heading>
               {fails.map((c) => (

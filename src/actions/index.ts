@@ -54,7 +54,7 @@ const scopeFor = resolveBriefScope;
 export async function listScopesAction(payload: ActionPayload) {
   try {
     const { project, scopes } = await listScopes(projectFrom(payload));
-    return { project, scopes: scopes.map((s) => ({ scope: s.id, name: s.label, workItems: s.count, hint: s.hint })) };
+    return { project, scopes: scopes.map((s) => ({ scope: s.id, name: s.label, openWorkItems: s.count, hint: s.hint })) };
   } catch (e) {
     return failure(e);
   }

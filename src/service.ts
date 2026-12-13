@@ -42,16 +42,22 @@ async function safeCount(jql: string): Promise<number | null> {
   }
 }
 
-/** Scopes a lead can check in a project: open sprints, each unreleased version, all open work. */
+/** Counts the open (not Done) work in a scope, so every scope is measured the same way. */
+function openCount(projectKey: string, scope: Scope): Promise<number | null> {
+  const base = jqlForScope(projectKey, scope).replace(/ ORDER BY .*$/, '');
+  return safeCount(scope.kind === 'open' ? base : `${base} AND statusCategory != Done`);
+}
+
+/** Scopes a lead can check in a project: open sprints, each unreleased version, all open work. Counts are open work only. */
 export async function listScopes(projectKeyInput: unknown): Promise<{ project: { key: string; name: string }; scopes: ScopeOption[] }> {
   const projectKey = requireProjectKey(projectKeyInput);
   const [project, versions] = await Promise.all([getProject(projectKey), unreleasedVersions(projectKey).catch(() => [])]);
   const scopes: ScopeOption[] = [];
 
-  const sprintCount = await safeCount(jqlForScope(projectKey, { kind: 'sprint' }));
+  const sprintCount = await openCount(projectKey, { kind: 'sprint' });
   if (sprintCount && sprintCount > 0) scopes.push({ id: 'sprint', label: 'Open sprints', hint: 'Everything in active and future sprints', count: sprintCount });
 
-  const versionCounts = await Promise.all(versions.map((v) => safeCount(jqlForScope(projectKey, { kind: 'version', versionId: v.id }))));
+  const versionCounts = await Promise.all(versions.map((v) => openCount(projectKey, { kind: 'version', versionId: v.id })));
   versions.forEach((v, i) => {
     const count = versionCounts[i] ?? 0;
     if (count === null || count === 0) return;
@@ -59,8 +65,8 @@ export async function listScopes(projectKeyInput: unknown): Promise<{ project: {
     scopes.push({ id: `version:${v.id}`, label: v.name, hint: `Fix version, ${when}`, count });
   });
 
-  const openCount = (await safeCount(jqlForScope(projectKey, { kind: 'open' }))) ?? 0;
-  scopes.push({ id: 'open', label: 'All open work', hint: 'Every unresolved work item in the space', count: openCount });
+  const allOpen = (await openCount(projectKey, { kind: 'open' })) ?? 0;
+  scopes.push({ id: 'open', label: 'All open work', hint: 'Every unresolved work item in the space', count: allOpen });
   return { project, scopes };
 }
 

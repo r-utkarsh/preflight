@@ -59,6 +59,27 @@ describe('input validation', () => {
   });
 });
 
+describe('listScopes', () => {
+  it('counts only open work in every scope, so a version never shows more than all open work', async () => {
+    const counted: string[] = [];
+    jiraRoutes({
+      '/rest/api/3/project/SCRUM/versions': () => res(200, [{ id: '10010', name: 'v2.1', released: false }]),
+      '/rest/api/3/project/SCRUM': () => res(200, { key: 'SCRUM', name: 'Scrum' }),
+      '/rest/api/3/search/approximate-count': (init) => {
+        const jql = JSON.parse(init?.body ?? '{}').jql as string;
+        counted.push(jql);
+        return res(200, { count: jql.includes('fixVersion') ? 3 : jql.includes('openSprints') ? 0 : 5 });
+      },
+    });
+    const { scopes } = await svc.listScopes('SCRUM');
+    expect(counted.every((jql) => jql.includes('statusCategory != Done'))).toBe(true);
+    expect(scopes.map((s) => [s.id, s.count])).toEqual([
+      ['version:10010', 3],
+      ['open', 5],
+    ]);
+  });
+});
+
 describe('runScope', () => {
   it('reads Jira, degrades gracefully without the graph and records history', async () => {
     const raw = { id: '10001', key: 'SCRUM-1', fields: { summary: 'S', issuetype: { name: 'Bug' }, priority: { name: 'Highest' }, status: { name: 'To Do', statusCategory: { key: 'new' } }, updated: '2026-12-06T00:00:00.000+0000' } };
