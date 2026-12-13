@@ -5,9 +5,9 @@
 import { runChecks } from './engine/checks';
 import { buildReport } from './engine/score';
 import { briefAdf, briefText } from './engine/brief';
-import type { CheckResult, ReadinessReport } from './engine/types';
-import { isValidIssueKey, isValidProjectKey, jqlForScope, parseScope, scopeId, type Scope } from './jira/jql';
-import { addComment, countIssues, getIssue, getProject, JiraError, searchIssues, unreleasedVersions } from './jira/client';
+import type { CheckResult, IssueSnapshot, ReadinessReport } from './engine/types';
+import { isValidIssueKey, isValidProjectKey, jqlForScope, parseScope, scopeId, withStatusCategory, type Scope } from './jira/jql';
+import { addComment, countIssues, getIssue, getProject, JiraError, SCOPE_ISSUE_CAP, searchIssues, unreleasedVersions } from './jira/client';
 import { itemGraphContext, scopeCodeEvidence, type ItemGraphContext } from './twg/context';
 import { pointFrom, readHistory, recordRun, type HistoryPoint } from './store/history';
 
@@ -107,6 +107,21 @@ export interface ScopeRun {
   history: HistoryPoint[];
 }
 
+/**
+ * Reads a scope's work items, open work first. A large scope is checked on its open work only (up to the
+ * cap) and reports the real open total; a scope that fits gets its done work added after the open work.
+ */
+async function readScope(projectKey: string, scope: Scope): Promise<{ issues: IssueSnapshot[]; truncated: boolean; openInScope: number | null }> {
+  const jql = jqlForScope(projectKey, scope);
+  const openJql = scope.kind === 'open' ? jql : withStatusCategory(jql, 'open');
+  const open = await searchIssues(openJql);
+  if (open.truncated) return { ...open, openInScope: await countIssues(openJql).catch(() => null) };
+  const room = SCOPE_ISSUE_CAP - open.issues.length;
+  if (scope.kind === 'open' || room <= 0) return { ...open, openInScope: null };
+  const done = await searchIssues(withStatusCategory(jql, 'done'), room);
+  return { issues: [...open.issues, ...done.issues], truncated: done.truncated, openInScope: null };
+}
+
 export async function runScope(
   projectKeyInput: unknown,
   scope: Scope,
@@ -114,9 +129,9 @@ export async function runScope(
   options: { record: boolean; now?: Date; accountId?: string },
 ): Promise<ScopeRun> {
   const projectKey = requireProjectKey(projectKeyInput);
-  const [{ issues, truncated }, label] = await Promise.all([searchIssues(jqlForScope(projectKey, scope)), scopeLabel(projectKey, scope)]);
+  const [{ issues, truncated, openInScope }, label] = await Promise.all([readScope(projectKey, scope), scopeLabel(projectKey, scope)]);
   const graph = await scopeCodeEvidence(cloudId, issues);
-  const report = buildReport(issues, graph.index, { now: options.now ?? new Date() }, { truncated, graph: graph.status });
+  const report = buildReport(issues, graph.index, { now: options.now ?? new Date() }, { truncated, graph: graph.status, openInScope });
   const id = scopeId(scope);
   const history = options.record
     ? await recordRun(projectKey, id, options.accountId, pointFrom(report)).catch(() => [])

@@ -25,20 +25,20 @@ async function json<T>(res: { ok: boolean; status: number; json(): Promise<unkno
   return (await res.json()) as T;
 }
 
-export async function searchIssues(jql: string): Promise<{ issues: IssueSnapshot[]; truncated: boolean }> {
+export async function searchIssues(jql: string, cap = SCOPE_ISSUE_CAP): Promise<{ issues: IssueSnapshot[]; truncated: boolean }> {
   const issues: IssueSnapshot[] = [];
   let nextPageToken: string | undefined;
   do {
     const res = await asUser().requestJira(route`/rest/api/3/search/jql`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jql, fields: ISSUE_FIELDS, maxResults: PAGE, ...(nextPageToken ? { nextPageToken } : {}) }),
+      body: JSON.stringify({ jql, fields: ISSUE_FIELDS, maxResults: Math.min(PAGE, cap - issues.length), ...(nextPageToken ? { nextPageToken } : {}) }),
     });
     const body = await json<{ issues?: unknown[]; nextPageToken?: string }>(res, 'Jira search');
     for (const raw of body.issues ?? []) issues.push(toSnapshot(raw));
     nextPageToken = typeof body.nextPageToken === 'string' ? body.nextPageToken : undefined;
-  } while (nextPageToken && issues.length < SCOPE_ISSUE_CAP);
-  return { issues: issues.slice(0, SCOPE_ISSUE_CAP), truncated: Boolean(nextPageToken) || issues.length > SCOPE_ISSUE_CAP };
+  } while (nextPageToken && issues.length < cap);
+  return { issues: issues.slice(0, cap), truncated: Boolean(nextPageToken) || issues.length > cap };
 }
 
 export async function countIssues(jql: string): Promise<number> {

@@ -9,6 +9,8 @@ import { kvs } from '@forge/kvs';
 import type { ReadinessReport, Verdict } from '../engine/types';
 
 export const HISTORY_LIMIT = 12;
+/** Re-running the same scope within this window replaces the last point instead of adding one. */
+export const SAME_RUN_WINDOW_MS = 10 * 60_000;
 const ACCOUNT_ID = /^[A-Za-z0-9:_-]{1,128}$/;
 
 export interface HistoryPoint {
@@ -40,7 +42,11 @@ export async function recordRun(projectKey: string, scopeId: string, accountId: 
   if (!validViewer(accountId)) return [];
   const key = keyFor(projectKey, scopeId, accountId);
   const existing = await kvs.get<HistoryPoint[]>(key);
-  const list = [...(Array.isArray(existing) ? existing : []), point].slice(-HISTORY_LIMIT);
+  const previous = Array.isArray(existing) ? existing : [];
+  const last = previous[previous.length - 1];
+  const gap = last ? Date.parse(point.at) - Date.parse(last.at) : NaN;
+  const kept = Number.isFinite(gap) && gap >= 0 && gap < SAME_RUN_WINDOW_MS ? previous.slice(0, -1) : previous;
+  const list = [...kept, point].slice(-HISTORY_LIMIT);
   await kvs.set(key, list);
   return list;
 }

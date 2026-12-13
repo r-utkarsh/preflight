@@ -113,14 +113,60 @@ describe('runScope', () => {
     expect(run.report.totals.total).toBe(300);
     expect(run.report.sources.jira).toBe('truncated');
   });
+
+  it('reads open work first when a version is larger than the cap, and reports the real open total', async () => {
+    const queries: string[] = [];
+    jiraRoutes({
+      '/rest/api/3/search/jql': (init) => {
+        const jql = JSON.parse(init?.body ?? '{}').jql as string;
+        queries.push(jql);
+        const issues = Array.from({ length: 100 }, (_, i) => ({ id: String(queries.length * 1000 + i), key: `SCRUM-${queries.length * 1000 + i}`, fields: { status: { name: 'To Do', statusCategory: { key: 'new' } } } }));
+        return res(200, { issues, nextPageToken: 'more' });
+      },
+      '/rest/api/3/search/approximate-count': () => res(200, { count: 1623 }),
+      '/rest/api/3/project/SCRUM/versions': () => res(200, [{ id: '10010', name: 'Alpha', released: false }]),
+    });
+    const run = await svc.runScope('SCRUM', { kind: 'version', versionId: '10010' }, undefined, { record: false, now: NOW });
+    expect(queries.every((q) => q.includes('fixVersion = 10010 AND statusCategory != Done'))).toBe(true);
+    expect(run.report.totals).toEqual({ total: 300, open: 300, done: 0, openInScope: 1623 });
+    expect(run.report.sources.jira).toBe('truncated');
+  });
+
+  it('adds done work after open work when the scope fits, so small scopes keep their full totals', async () => {
+    const issue = (key: string, category: string) => ({ id: key.replace(/\D/g, ''), key, fields: { status: { name: category, statusCategory: { key: category } } } });
+    jiraRoutes({
+      '/rest/api/3/search/jql': (init) => {
+        const jql = JSON.parse(init?.body ?? '{}').jql as string;
+        if (jql.includes('statusCategory != Done')) return res(200, { issues: [issue('SCRUM-1', 'new'), issue('SCRUM-2', 'indeterminate')] });
+        if (jql.includes('statusCategory = Done')) return res(200, { issues: [issue('SCRUM-3', 'done')] });
+        return res(400, {});
+      },
+      '/rest/api/3/project/SCRUM/versions': () => res(200, [{ id: '10010', name: 'v2.1', released: false }]),
+    });
+    const run = await svc.runScope('SCRUM', { kind: 'version', versionId: '10010' }, undefined, { record: false, now: NOW });
+    expect(run.report.totals).toEqual({ total: 3, open: 2, done: 1 });
+    expect(run.report.sources.jira).toBe('complete');
+  });
 });
 
 describe('history', () => {
+  const at = (minutes: number) => new Date(Date.UTC(2026, 11, 7, 9, 0) + minutes * 60_000).toISOString();
+
   it(`keeps only the newest ${HISTORY_LIMIT} runs`, async () => {
-    for (let i = 0; i < HISTORY_LIMIT + 3; i++) await recordRun('SCRUM', 'open', 'acc-1', { at: String(i), score: i, verdict: 'go', open: 1, failing: 0 });
+    for (let i = 0; i < HISTORY_LIMIT + 3; i++) await recordRun('SCRUM', 'open', 'acc-1', { at: at(i * 60), score: i, verdict: 'go', open: 1, failing: 0 });
     const list = store.get('history:SCRUM:open:acc-1') as Array<{ at: string }>;
     expect(list).toHaveLength(HISTORY_LIMIT);
-    expect(list[0]?.at).toBe('3');
+    expect(list[0]?.at).toBe(at(3 * 60));
+  });
+
+  it('replaces the last point when the same scope is checked again within 10 minutes', async () => {
+    await recordRun('SCRUM', 'open', 'acc-1', { at: at(0), score: 50, verdict: 'hold', open: 9, failing: 4 });
+    await recordRun('SCRUM', 'open', 'acc-1', { at: at(4), score: 60, verdict: 'caution', open: 8, failing: 3 });
+    const list = await recordRun('SCRUM', 'open', 'acc-1', { at: at(30), score: 70, verdict: 'caution', open: 7, failing: 2 });
+    expect(list.map((p) => [p.at, p.score])).toEqual([
+      [at(4), 60],
+      [at(30), 70],
+    ]);
   });
 
   it('keeps each viewer\'s history separate, so counts from a wider view never reach a narrower one', async () => {
@@ -146,6 +192,13 @@ describe('brief', () => {
     expect(text).toContain('and 2 more');
     const adf = briefAdf({ scopeLabel: 'v2.1', projectKey: 'SCRUM', report });
     expect(adf).toMatchObject({ type: 'doc', version: 1 });
+  });
+
+  it('says how much of a large scope was checked', () => {
+    const issues = Array.from({ length: 3 }, () => issue());
+    const report = buildReport(issues, { read: false, hasAnyData: false, byKey: {} }, { now: NOW }, { truncated: true, graph: 'skipped', openInScope: 1623 });
+    expect(report.totals.openInScope).toBe(1623);
+    expect(briefText({ scopeLabel: 'Alpha', projectKey: 'SCRUM', report })).toContain('Checked the first 3 of 1,623 open work items.');
   });
 });
 

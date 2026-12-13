@@ -58,12 +58,14 @@ export function buildReport(
   issues: IssueSnapshot[],
   graph: CodeEvidenceIndex,
   options: EngineOptions,
-  meta: { truncated: boolean; graph: ReadinessReport['sources']['teamworkGraph'] },
+  meta: { truncated: boolean; graph: ReadinessReport['sources']['teamworkGraph']; openInScope?: number | null },
 ): ReadinessReport {
   const done = issues.filter((i) => i.statusCategory === 'done').length;
   const checks = runChecks(issues, graph, options);
+  const totals: ReadinessReport['totals'] = { total: issues.length, open: issues.length - done, done };
+  if (meta.truncated && typeof meta.openInScope === 'number') totals.openInScope = meta.openInScope;
   const base = {
-    totals: { total: issues.length, open: issues.length - done, done },
+    totals,
     checks,
     workload: workloadOf(issues),
     sources: { jira: meta.truncated ? ('truncated' as const) : ('complete' as const), teamworkGraph: meta.graph },

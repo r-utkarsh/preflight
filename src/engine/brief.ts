@@ -21,7 +21,13 @@ export interface BriefInput {
 
 function lines({ scopeLabel, projectKey, report }: BriefInput) {
   const headline = `Preflight: ${VERDICT_LABEL[report.verdict]} (${report.score}/100) for ${projectKey} · ${scopeLabel}`;
-  const totals = `${report.totals.open} open of ${report.totals.total} work items.`;
+  const { openInScope } = report.totals;
+  const totals =
+    report.sources.jira === 'truncated'
+      ? openInScope
+        ? `Checked the first ${report.totals.total} of ${openInScope.toLocaleString('en-US')} open work items.`
+        : `Checked the first ${report.totals.total} work items in this scope.`
+      : `${report.totals.open} open of ${report.totals.total} work items.`;
   const failing = report.checks.filter((c) => c.status === 'fail').slice(0, MAX_CHECKS);
   const bullets = failing.map((c) => {
     const keys = c.items.slice(0, MAX_KEYS_PER_CHECK).map((i) => i.key);

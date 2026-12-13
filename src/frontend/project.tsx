@@ -95,7 +95,11 @@ function VerdictPanel({ report, scopeLabel, refreshing }: { report: ReadinessRep
         </Inline>
         <Text>{v.message}</Text>
         <Text color="color.text.subtle">
-          {scopeLabel} has {plural(report.totals.open, 'open work item')} of {report.totals.total}.{' '}
+          {report.sources.jira === 'truncated'
+            ? report.totals.openInScope
+              ? `${scopeLabel} has ${report.totals.openInScope.toLocaleString()} open work items. Preflight checked the first ${report.totals.total}, highest priority first.`
+              : `Preflight checked the first ${report.totals.total} work items in ${scopeLabel}, highest priority first.`
+            : `${scopeLabel} has ${plural(report.totals.open, 'open work item')} of ${report.totals.total}.`}{' '}
           {fails.length === 0
             ? 'Every check passed.'
             : `${plural(fails.length, 'check')} of ${report.checks.length} found problems${high ? `, ${high} of them high severity` : ''}.`}
@@ -202,13 +206,20 @@ function Trend({ history }: { history: HistoryPoint[] }) {
       </Text>
     );
   }
-  // Full date and time, so several checks on one day stay separate points on the chart.
-  const data = history.map((h) => ({ checked: formatTime(h.at), score: h.score }));
+  // Numbered checks keep points evenly spaced and labels readable; the date range sits under the chart.
+  const data = history.map((h, i) => ({ check: `#${i + 1}`, score: h.score }));
+  const first = history[0];
+  const last = history[history.length - 1];
   return (
     <Box xcss={sectionGap}>
       <Stack space="space.100">
         <Heading size="medium">Your readiness score over your last {history.length} checks</Heading>
-        <LineChart data={data} xAccessor="checked" yAccessor="score" height={200} hideMenu />
+        <LineChart data={data} xAccessor="check" yAccessor="score" height={200} hideMenu />
+        {first && last ? (
+          <Text size="small" color="color.text.subtlest">
+            Check #1 on {formatTime(first.at)}, latest on {formatTime(last.at)}. Checks run within 10 minutes of each other count as one.
+          </Text>
+        ) : null}
       </Stack>
     </Box>
   );

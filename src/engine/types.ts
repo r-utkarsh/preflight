@@ -99,7 +99,8 @@ export interface WorkloadRow {
 export interface ReadinessReport {
   verdict: Verdict;
   score: number;
-  totals: { total: number; open: number; done: number };
+  /** openInScope is set only when the scope was larger than the read cap: the real open count from Jira. */
+  totals: { total: number; open: number; done: number; openInScope?: number };
   checks: CheckResult[];
   workload: WorkloadRow[];
   /** Data sources and whether they were read fully. */

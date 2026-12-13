@@ -25,6 +25,13 @@ export function parseScope(id: unknown): Scope | null {
 
 export const scopeId = (s: Scope): string => (s.kind === 'version' ? `version:${s.versionId}` : s.kind);
 
+/** Narrows scope JQL to open (not Done) or done work, keeping any ORDER BY at the end. */
+export function withStatusCategory(jql: string, which: 'open' | 'done'): string {
+  const clause = which === 'open' ? 'statusCategory != Done' : 'statusCategory = Done';
+  const at = jql.indexOf(' ORDER BY ');
+  return at < 0 ? `${jql} AND ${clause}` : `${jql.slice(0, at)} AND ${clause}${jql.slice(at)}`;
+}
+
 const ORDER = ' ORDER BY priority DESC, updated DESC';
 
 export function jqlForScope(projectKey: string, scope: Scope): string {
